@@ -31,6 +31,7 @@ Created by Erik P G Johansson 2020-10-12, IRF Uppsala, Sweden.
 
 
 import abc
+import bs4
 import codetiming
 import datetime
 import erikpgjohansson.solo.asserts
@@ -251,7 +252,24 @@ class SoarDownloaderImpl(SoarDownloader):
             f' Size: {len(s)} bytes',
         )
 
-        json_sdt = json.loads(s)
+        try:
+            json_sdt = json.loads(s)
+        except json.JSONDecodeError as exc:
+            # IMPLEMENTATION NOTE: This check to determine whether SOAR is
+            # down (as opposed to s/w bugs), which has happened several times.
+            # When SOAR is down, it may return an HTML page explaining why.
+            # Interpret the string as HTML and include the text in the error
+            # message.
+            html_text = bs4.BeautifulSoup(s, 'html.parser').get_text(
+                separator='\n', strip=True,
+            )
+            msg = (
+                f'Can not interpret text downloaded from SOAR for'
+                f' {instrument} as JSON. Text interpreted as HTML:\n'
+                f'{html_text}'
+            )
+            L.error(msg)
+            raise Exception(msg) from exc
         if type(json_sdt) is not dict:
             msg = (
                 f'JSON SDT (SOAR Datasets Table)'
